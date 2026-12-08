@@ -53,3 +53,7 @@ after_capture = "copy"           # ⏎ / mouse / ⌘⇧3: "copy", "save" or "cop
 ```
 
 Menu changes are written back to this file.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
