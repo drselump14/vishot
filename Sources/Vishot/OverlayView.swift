@@ -23,7 +23,7 @@ enum FinishAction {
 
 /// Frozen screenshot with a vi-driven crosshair and selection.
 ///
-/// Keys: h j k l move (10pt), ⇧arrows 50pt, ⌥ + key moves 1px,
+/// Keys: h j k l move (20pt), ⇧arrows 50pt, ⌥ + key moves 1px,
 /// counts work (`5l`), `0` / `$` left / right edge, `gg` / `G` top / bottom,
 /// `c` center, `v` start/stop selection, `o` swap corner, `a` select all,
 /// hold `s` slow / `f` fast, `y` copy, `w` save, `e` open in editor, ⏎ default action, `?` help, esc/q quit.
@@ -91,6 +91,7 @@ final class OverlayView: NSView {
     // MARK: - Keyboard
 
     override func keyDown(with event: NSEvent) {
+        if !event.isARepeat { log.notice("keyDown code=\(event.keyCode) chars=\(event.charactersIgnoringModifiers ?? "")") }
         let fine = event.modifierFlags.contains(.option)
         let count = CGFloat(max(Int(countBuffer) ?? 1, 1))
 
@@ -164,7 +165,7 @@ final class OverlayView: NSView {
         let px = 1 / pixelScale
         if fine || slowHeld { return (px, px * 10) }
         if fastHeld { return (50, 200) }
-        return (10, 50)
+        return (20, 50)
     }
 
     override func keyUp(with event: NSEvent) {
@@ -303,7 +304,7 @@ final class OverlayView: NSView {
     private static var helpSections: [(title: String, rows: [(keys: String, text: String)])] {
         [
             ("MOVE", [
-                ("h j k l", "move 10pt"),
+                ("h j k l", "move 20pt"),
                 ("s+hjkl", "hold s: slow (1px)"),
                 ("f+hjkl", "hold f: fast (50pt)"),
                 ("5 l", "repeat (count)"),

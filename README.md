@@ -21,7 +21,7 @@ First capture asks for Screen Recording permission
 
 | Key | Action |
 |---|---|
-| `h j k l` / arrows | move 10pt (pointer follows) |
+| `h j k l` / arrows | move 20pt (pointer follows) |
 | ⇧arrows | move 50pt |
 | hold `s` + move | slow: 1 pixel |
 | hold `f` + move | fast: 50pt |

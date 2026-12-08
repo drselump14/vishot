@@ -188,6 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let save = Settings.alwaysSave || action == .save || (action == .defaultAction && mode != .copy)
         do {
             if copy { Output.copy(image, scale: scale) }
+            log.notice("deliver action=\(action) copy=\(copy) save=\(save) \(image.width)x\(image.height) pbChange=\(NSPasteboard.general.changeCount)")
             let url = save ? try Output.save(image, scale: scale) : nil
             if action == .edit {
                 try Output.openInEditor(image, scale: scale, savedAt: url)

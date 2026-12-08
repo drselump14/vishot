@@ -16,6 +16,8 @@ final class OverlayController {
     private var cursorHidden = false
     private var pending: (FinishAction, CGRect)?
     private var finished = false
+    private var resignObserver: NSObjectProtocol?
+    private var reclaims = 0
 
     /// Called once with the cropped image (nil on cancel).
     var onDone: ((FinishAction, CGImage?) -> Void)?
@@ -42,6 +44,12 @@ final class OverlayController {
         window.contentView = view
 
         view.onCursorMoved = { [weak self] p in self?.warpPointer(to: p) }
+        // If something steals key focus while the overlay is up, keys (y, esc…) stop
+        // arriving and the overlay looks frozen. Take focus back.
+        resignObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reclaimFocus() }
+        }
         view.onFinish = { [weak self] action, rect in self?.finish(action, rect) }
     }
 
@@ -63,6 +71,20 @@ final class OverlayController {
                 if self.window.firstResponder !== self.view { self.window.makeFirstResponder(self.view) }
                 self.logFocus("recheck \(delay)")
             }
+        }
+    }
+
+    private func reclaimFocus() {
+        guard !finished, window.isVisible else { return }
+        logFocus("resignedKey")
+        reclaims += 1
+        guard reclaims <= 20 else { return }  // don't fight forever
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.finished, self.window.isVisible, !self.window.isKeyWindow else { return }
+            NSApp.activate(ignoringOtherApps: true)
+            self.window.makeKeyAndOrderFront(nil)
+            self.window.makeFirstResponder(self.view)
+            self.logFocus("reclaimed")
         }
     }
 
@@ -109,6 +131,7 @@ final class OverlayController {
     }
 
     func close() {
+        if let resignObserver { NotificationCenter.default.removeObserver(resignObserver); self.resignObserver = nil }
         if cursorHidden { NSCursor.unhide(); cursorHidden = false }
         window.orderOut(nil)
     }
