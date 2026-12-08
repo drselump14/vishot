@@ -8,6 +8,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var overlay: OverlayController?
     private var previousApp: NSRunningApplication?
     private var busy = false
+    /// Opts out of App Nap so the hotkey → overlay path isn't throttled after idle.
+    private var activity: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -27,7 +29,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         if !CGPreflightScreenCaptureAccess() { CGRequestScreenCaptureAccess() }
+        activity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiatedAllowingIdleSystemSleep],
+            reason: "Vishot responds to global capture hotkeys")
         Capture.prewarm()
+        Capture.keepWarm()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { Capture.prewarm() }

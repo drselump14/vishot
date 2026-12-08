@@ -222,8 +222,17 @@ final class OverlayView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        // Until the frozen snapshot lands, draw nothing visible: if the capture
+        // filter ever fails to exclude this window, a crosshair drawn now would be
+        // baked into the snapshot and show up as a second guide line. A near-zero
+        // fill keeps the window hit-testable for the mouse.
+        guard let image else {
+            ctx.setFillColor(NSColor.black.withAlphaComponent(1.0 / 255).cgColor)
+            ctx.fill(bounds)
+            return
+        }
         ctx.interpolationQuality = .high
-        if let image { ctx.draw(image, in: bounds) }
+        ctx.draw(image, in: bounds)
 
         // Dim everything outside the selection.
         ctx.saveGState()
