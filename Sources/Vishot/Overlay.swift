@@ -1,9 +1,63 @@
 import AppKit
 
-/// Non-activating panel: takes key focus even if the app isn't frontmost.
+/// Non-activating panel: takes key focus even if the app isn't frontmost
+/// (only while `interactive`, so the idle, invisible window never takes keys).
 final class OverlayWindow: NSPanel {
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { true }
+    var interactive = false
+    override var canBecomeKey: Bool { interactive }
+    override var canBecomeMain: Bool { interactive }
+}
+
+/// One full-screen overlay window per display, made once and kept on screen at
+/// alpha 0 between captures. A fresh 4K/5K window costs WindowServer a ~130 MB
+/// surface; when it is busy (mouse moving, memory pressure) that froze the main
+/// thread for ~1.75 s before anything appeared. Keeping it also keeps Vishot in
+/// ScreenCaptureKit's on-screen app list, so the overlay is always excluded.
+@MainActor
+enum OverlayWindows {
+    private static var windows: [CGDirectDisplayID: OverlayWindow] = [:]
+
+    /// Make (or refit) a window for every screen; drop ones for screens that are gone.
+    static func prepare() {
+        let ids = Set(NSScreen.screens.map(Capture.displayID(of:)))
+        for (id, w) in windows where !ids.contains(id) {
+            w.orderOut(nil)
+            windows[id] = nil
+        }
+        for screen in NSScreen.screens { _ = window(for: screen) }
+    }
+
+    static func window(for screen: NSScreen) -> OverlayWindow {
+        let id = Capture.displayID(of: screen)
+        if let w = windows[id] {
+            if w.frame != screen.frame { w.setFrame(screen.frame, display: false) }
+            return w
+        }
+        let w = OverlayWindow(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
+                              backing: .buffered, defer: false)
+        w.setFrame(screen.frame, display: false)
+        w.level = .screenSaver
+        w.isOpaque = false
+        w.backgroundColor = .clear
+        w.hasShadow = false
+        w.isReleasedWhenClosed = false
+        w.becomesKeyOnlyIfNeeded = false
+        w.hidesOnDeactivate = false
+        w.acceptsMouseMovedEvents = true
+        w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        park(w)
+        w.orderFrontRegardless()
+        windows[id] = w
+        return w
+    }
+
+    /// Idle state: invisible, click-through, no content, never key.
+    static func park(_ w: OverlayWindow) {
+        w.interactive = false
+        w.alphaValue = 0
+        w.ignoresMouseEvents = true
+        w.contentView = NSView(frame: CGRect(origin: .zero, size: w.frame.size))
+    }
 }
 
 /// One full-screen overlay on the screen under the mouse. Shows at once over the
@@ -29,18 +83,7 @@ final class OverlayController {
         let start = CGPoint(x: mouse.x - screen.frame.minX, y: mouse.y - screen.frame.minY)
         view = OverlayView(frame: local, scale: screen.backingScaleFactor, cursor: start)
 
-        window = OverlayWindow(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
-                               backing: .buffered, defer: false)
-        window.setFrame(screen.frame, display: false)
-        window.level = .screenSaver
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.hasShadow = false
-        window.isReleasedWhenClosed = false
-        window.becomesKeyOnlyIfNeeded = false
-        window.hidesOnDeactivate = false
-        window.acceptsMouseMovedEvents = true
-        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        window = OverlayWindows.window(for: screen)
         window.contentView = view
 
         view.onCursorMoved = { [weak self] p in self?.warpPointer(to: p) }
@@ -54,6 +97,9 @@ final class OverlayController {
     }
 
     func show() {
+        window.interactive = true
+        window.ignoresMouseEvents = false
+        window.alphaValue = 1
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(view)
@@ -75,12 +121,12 @@ final class OverlayController {
     }
 
     private func reclaimFocus() {
-        guard !finished, window.isVisible else { return }
+        guard !finished, window.interactive else { return }
         logFocus("resignedKey")
         reclaims += 1
         guard reclaims <= 20 else { return }  // don't fight forever
         DispatchQueue.main.async { [weak self] in
-            guard let self, !self.finished, self.window.isVisible, !self.window.isKeyWindow else { return }
+            guard let self, !self.finished, self.window.interactive, !self.window.isKeyWindow else { return }
             NSApp.activate(ignoringOtherApps: true)
             self.window.makeKeyAndOrderFront(nil)
             self.window.makeFirstResponder(self.view)
@@ -133,6 +179,7 @@ final class OverlayController {
     func close() {
         if let resignObserver { NotificationCenter.default.removeObserver(resignObserver); self.resignObserver = nil }
         if cursorHidden { NSCursor.unhide(); cursorHidden = false }
-        window.orderOut(nil)
+        window.resignKey()
+        OverlayWindows.park(window)
     }
 }

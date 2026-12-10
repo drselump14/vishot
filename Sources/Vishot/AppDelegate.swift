@@ -32,11 +32,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         activity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiatedAllowingIdleSystemSleep],
             reason: "Vishot responds to global capture hotkeys")
+        OverlayWindows.prepare()
         Capture.prewarm()
         Capture.keepWarm()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { Capture.prewarm() }
+            MainActor.assumeIsolated {
+                OverlayWindows.prepare()
+                Capture.prewarm()
+            }
         }
         // Test hook: `notifyutil`-free trigger via distributed notification.
         DistributedNotificationCenter.default().addObserver(forName: .init("dev.local.vishot.captureArea"),
